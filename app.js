@@ -62,9 +62,15 @@ const api = {
         if (!res.ok) throw new Error('save failed');
         return res.json();
     },
-    async remove(id) {
-        const res = await fetch('/api/tournaments/' + encodeURIComponent(id), { method: 'DELETE' });
-        if (!res.ok) throw new Error('delete failed');
+    async remove(id, password) {
+        const headers = {};
+        if (password != null) headers['x-delete-password'] = password;
+        const res = await fetch('/api/tournaments/' + encodeURIComponent(id), { method: 'DELETE', headers });
+        if (!res.ok) {
+            let msg = 'Nepodařilo se smazat';
+            try { msg = (await res.json()).error || msg; } catch {}
+            const e = new Error(msg); e.code = res.status; throw e;
+        }
         return res.json();
     },
 };
@@ -805,14 +811,15 @@ function calculateRanking(tournament) {
 // ---------------------------------------------------------------------------
 async function deleteTournament() {
     if (!current) return;
-    if (!confirm(`Opravdu smazat turnaj „${current.name}“? Tato akce je nevratná.`)) return;
+    const pwd = prompt(`Smazat turnaj „${current.name}“ je nevratné.\nZadej heslo pro smazání:`);
+    if (pwd === null) return; // zrušeno
     try {
-        await api.remove(current.id);
+        await api.remove(current.id, pwd);
         toast('Turnaj smazán');
         location.hash = '#/';
     } catch (e) {
-        toast('Nepodařilo se smazat');
-        console.error(e);
+        toast(e.message || 'Nepodařilo se smazat');
+        if (e.code !== 403) console.error(e);
     }
 }
 

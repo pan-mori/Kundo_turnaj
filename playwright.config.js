@@ -17,7 +17,7 @@ export default defineConfig({
   ],
   webServer: {
     command: `node scripts/dev-server.js`,
-    env: { PORT: String(PORT), KUNDO_DATA_DIR: '.data-test' },
+    env: { PORT: String(PORT), KUNDO_DATA_DIR: '.data-test', KUNDO_DELETE_PASSWORD: 'tajne' },
     port: Number(PORT),
     reuseExistingServer: false,
     timeout: 20000,

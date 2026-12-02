@@ -98,8 +98,14 @@ test('create, score, persist across reload, and it is shared', async ({ page }) 
 
   await page.waitForTimeout(700);
 
-  // --- Delete the tournament ---
-  page.once('dialog', d => d.accept());
+  // --- Delete requires the password: wrong password must NOT delete ---
+  page.once('dialog', d => d.accept('spatne-heslo'));
+  await click(page.getByRole('button', { name: /Smazat turnaj/ }));
+  await expect(page.locator('#view-tournament')).toBeVisible();
+  await expect(page.locator('#disciplineTitle')).toContainText(name);
+
+  // --- Correct password deletes ---
+  page.once('dialog', d => d.accept('tajne'));
   await click(page.getByRole('button', { name: /Smazat turnaj/ }));
   await expect(page.locator('#view-home')).toBeVisible();
   await expect(page.locator('#tournamentList')).not.toContainText(name);

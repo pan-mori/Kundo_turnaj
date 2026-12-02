@@ -59,6 +59,8 @@ export default async function handler(req, res) {
       return json(res, 200, t);
     }
     if (req.method === 'DELETE') {
+      const auth = deleteAuth(req);
+      if (!auth.ok) return json(res, auth.status, { error: auth.error });
       const existed = await deleteTournament(id);
       if (!existed) return json(res, 404, { error: 'Tournament not found' });
       return json(res, 200, { ok: true });
@@ -71,6 +73,21 @@ export default async function handler(req, res) {
 }
 
 // ---- Helpers ---------------------------------------------------------------
+
+// Deleting requires the KUNDO_DELETE_PASSWORD password (sent as x-delete-password).
+// If the password is NOT configured: refuse on Vercel (so production is never
+// openly deletable), but allow locally for dev/tests.
+function deleteAuth(req) {
+  const expected = process.env.KUNDO_DELETE_PASSWORD;
+  if (expected) {
+    const got = req.headers['x-delete-password'] || '';
+    return got === expected ? { ok: true } : { ok: false, status: 403, error: 'Špatné heslo' };
+  }
+  if (process.env.VERCEL) {
+    return { ok: false, status: 503, error: 'Mazání není nakonfigurováno (chybí KUNDO_DELETE_PASSWORD).' };
+  }
+  return { ok: true };
+}
 
 function sanitize(body) {
   if (!body || typeof body !== 'object') return null;
