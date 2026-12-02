@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Turnaj - Správce</title>
+    <title>Turnaj KUNDO - Správce</title>
     <style>
         * {
             margin: 0;
@@ -24,38 +24,204 @@
 
         h1 {
             text-align: center;
-            margin-bottom: 30px;
+            margin-bottom: 10px;
             color: #333;
         }
 
-        /* DVOUSLOUPCOVÝ LAYOUT */
-        .main-content {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 30px;
-            margin-bottom: 30px;
+        a { color: inherit; }
+
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
         }
 
+        .topbar h1 { margin: 0; text-align: left; font-size: 22px; }
+
+        .topbar .spacer { flex: 1; }
+
+        /* BUTTONS */
+        button, .btn {
+            background: #3b82f6;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            text-decoration: none;
+            display: inline-block;
+            line-height: 1.2;
+        }
+
+        button:hover, .btn:hover { background: #2563eb; }
+
+        button.secondary, .btn.secondary { background: #6b7280; }
+        button.secondary:hover, .btn.secondary:hover { background: #4b5563; }
+
+        button.reset, .btn.reset { background: #ef4444; }
+        button.reset:hover, .btn.reset:hover { background: #dc2626; }
+
+        button.ghost {
+            background: transparent;
+            color: #3b82f6;
+            padding: 6px 10px;
+        }
+        button.ghost:hover { background: #e5edff; }
+
+        /* ---- HOME (tournament list) ---- */
+        .home-card {
+            background: white;
+            padding: 24px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .home-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .home-head h2 { font-size: 20px; color: #333; }
+
+        .tournament-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+        }
+
+        .tournament-item {
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            transition: border-color .15s, box-shadow .15s;
+            background: #fafafa;
+        }
+
+        .tournament-item:hover {
+            border-color: #3b82f6;
+            box-shadow: 0 2px 8px rgba(59,130,246,0.15);
+        }
+
+        .tournament-item .t-name {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+            cursor: pointer;
+        }
+
+        .tournament-item .t-meta {
+            font-size: 12px;
+            color: #888;
+        }
+
+        .tournament-item .t-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: auto;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: bold;
+            color: white;
+        }
+        .badge.mec { background: #475569; }
+        .badge.puklir { background: #b45309; }
+
+        .empty-state {
+            text-align: center;
+            color: #999;
+            padding: 40px 20px;
+            font-size: 15px;
+        }
+
+        /* ---- NEW TOURNAMENT FORM ---- */
+        .form-card {
+            background: white;
+            padding: 24px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            max-width: 760px;
+            margin: 0 auto;
+        }
+
+        .form-card h2 { margin-bottom: 20px; color: #333; }
+
+        .field { margin-bottom: 18px; }
+        .field label { display: block; font-weight: bold; margin-bottom: 6px; color: #333; }
+        .field input[type="text"],
+        .field textarea {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #d1d5db;
+            border-radius: 4px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+        .field input[type="text"]:focus,
+        .field textarea:focus { outline: none; border-color: #3b82f6; }
+        .field textarea { min-height: 220px; resize: vertical; }
+        .field .hint { font-size: 12px; color: #888; margin-top: 4px; }
+
+        .discipline-choice { display: flex; gap: 12px; flex-wrap: wrap; }
+        .discipline-choice label {
+            flex: 1;
+            min-width: 180px;
+            border: 2px solid #d1d5db;
+            border-radius: 8px;
+            padding: 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: bold;
+            font-size: 16px;
+            margin: 0;
+        }
+        .discipline-choice label:has(input:checked) {
+            border-color: #3b82f6;
+            background: #eff6ff;
+        }
+        .discipline-choice input { width: 18px; height: 18px; }
+
+        .form-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 10px; }
+
+        /* ---- TOURNAMENT VIEW (single discipline, full width) ---- */
         .discipline-container {
             background: white;
             padding: 20px;
             border-radius: 8px;
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
         }
 
         .discipline-title {
-            font-size: 24px;
+            font-size: 26px;
             font-weight: bold;
             text-align: center;
             margin-bottom: 20px;
-            padding-bottom: 10px;
+            padding-bottom: 12px;
             border-bottom: 3px solid #333;
         }
 
-        /* SKUPINY */
+        /* SKUPINY - full width grid */
         .groups-wrapper {
-            display: flex;
-            flex-direction: column;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
             gap: 20px;
         }
 
@@ -74,15 +240,12 @@
             border-bottom: 2px solid #ddd;
         }
 
-        .group-content {
-            padding: 15px;
-        }
+        .group-content { padding: 15px; }
 
-        /* TABULKA PRO ZÁPISY */
         .match-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 12px;
+            font-size: 13px;
         }
 
         .match-table th {
@@ -106,34 +269,22 @@
             color: white !important;
         }
 
-        /* BARVY V TABULCE */
         .match-table td.red { background: #ef4444; }
         .match-table td.blue { background: #3b82f6; }
         .match-table td.green { background: #22c55e; }
         .match-table td.yellow { background: #eab308; }
 
-        /* POLÍČKA S SKÓRE */
-        .score-cell {
-            background: white;
-            position: relative;
-            min-width: 50px;
-        }
-
+        .score-cell { background: white; position: relative; min-width: 50px; }
         .score-cell input {
-            width: 100%;
-            border: none;
+            width: 40px;
+            border: 1px solid #ddd;
             padding: 4px 2px;
             text-align: center;
-            font-size: 12px;
+            font-size: 13px;
             background: transparent;
         }
+        .score-cell input:focus { outline: 2px solid #3b82f6; background: #f0f0f0; }
 
-        .score-cell input:focus {
-            outline: 2px solid #3b82f6;
-            background: #f0f0f0;
-        }
-
-        /* POLÍČKA S VÝSLEDKEM */
         .result-cell {
             padding: 4px 2px;
             font-weight: bold;
@@ -143,33 +294,22 @@
             border: 2px solid transparent;
             color: white !important;
         }
-
         .result-cell.red { background: #ef4444; }
         .result-cell.blue { background: #3b82f6; }
         .result-cell.green { background: #22c55e; }
         .result-cell.yellow { background: #eab308; }
+        .result-cell:hover { opacity: 0.8; }
 
-        .result-cell:hover {
-            opacity: 0.8;
-        }
-
-        /* BODY SLOUPEC */
-        .points-cell {
-            font-weight: bold;
-            min-width: 35px;
-            background: #fff9e6;
-        }
-
-        /* PAVOUK */
+        /* PAVOUK - full width */
         .bracket-container {
             background: white;
             padding: 20px;
             border-radius: 8px;
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            margin-top: 30px;
+            margin-bottom: 30px;
         }
 
-        .bracket-title {
+        .bracket-title, .ranking-title {
             font-size: 20px;
             font-weight: bold;
             text-align: center;
@@ -178,69 +318,39 @@
             border-bottom: 2px solid #333;
         }
 
-        .bracket-content {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 30px;
-        }
-
         .bracket {
             display: flex;
             gap: 30px;
             align-items: flex-start;
             overflow-x: auto;
             padding: 10px 0;
+            min-height: 400px;
         }
 
         .bracket-round {
             display: flex;
             flex-direction: column;
-            justify-content: space-around;
+            justify-content: flex-start;
             gap: 10px;
             position: relative;
             z-index: 1;
-            min-width: 150px;
+            min-width: 170px;
             flex-shrink: 0;
         }
 
         .bracket-round-title {
             font-weight: bold;
-            font-size: 11px;
+            font-size: 12px;
             text-align: center;
             margin-bottom: 8px;
             color: #666;
         }
 
-        /* Osmifinále - párované rozložení */
-        .bracket-round:nth-child(1) {
-            gap: 0;
-            justify-content: flex-start;
-        }
-
-        /* Wrapper pro páry v osmifinále */
         .match-pair {
             display: flex;
             flex-direction: column;
             gap: 0;
             margin-bottom: 40px;
-        }
-
-        /* Čtvrtfinále */
-        .bracket-round:nth-child(2) {
-            gap: 30px;
-            justify-content: flex-start;
-        }
-
-        /* Semifinále */
-        .bracket-round:nth-child(3) {
-            gap: 80px;
-            justify-content: flex-start;
-        }
-
-        /* Finále */
-        .bracket-round:nth-child(4) {
-            gap: 180px;
-            justify-content: flex-start;
         }
 
         .match-box {
@@ -255,68 +365,21 @@
 
         .match-player {
             flex: 1;
-            padding: 4px 6px;
+            padding: 5px 7px;
             border-bottom: 1px solid #ddd;
             display: flex;
             align-items: center;
             gap: 4px;
-            font-size: 10px;
+            font-size: 11px;
             cursor: pointer;
             user-select: none;
         }
-
-        .match-player:last-child {
-            border-bottom: none;
-        }
-
+        .match-player:last-child { border-bottom: none; }
         .match-player.red { background: #fecaca; }
         .match-player.blue { background: #bfdbfe; }
         .match-player.green { background: #bbf7d0; }
         .match-player.yellow { background: #fef08a; }
-
-        .match-player.winner {
-            font-weight: bold;
-            background: #86efac !important;
-        }
-
-        .match-player input[type="checkbox"] {
-            width: 12px;
-            height: 12px;
-            cursor: pointer;
-            margin: 0;
-        }
-
-        /* DROPDOWN SELECTOR */
-        .player-dropdown {
-            position: absolute;
-            top: 100%;
-            left: 0;
-            background: white;
-            border: 1px solid #999;
-            border-radius: 4px;
-            z-index: 1000;
-            max-height: 250px;
-            overflow-y: auto;
-            min-width: 200px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-            margin-top: 2px;
-        }
-
-        .player-option {
-            padding: 10px 12px;
-            cursor: pointer;
-            border-bottom: 1px solid #eee;
-            color: #333;
-            transition: background-color 0.15s;
-        }
-
-        .player-option:hover {
-            background-color: #f0f0f0;
-        }
-
-        .player-option:last-child {
-            border-bottom: none;
-        }
+        .match-player.winner { font-weight: bold; background: #86efac !important; }
 
         /* FINÁLNÍ ŽEBŘÍČEK */
         .ranking-container {
@@ -324,37 +387,16 @@
             padding: 20px;
             border-radius: 8px;
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            margin-top: 30px;
-        }
-
-        .ranking-title {
-            font-size: 20px;
-            font-weight: bold;
-            text-align: center;
-            margin-bottom: 20px;
-            padding-bottom: 10px;
-            border-bottom: 2px solid #333;
+            margin-bottom: 30px;
         }
 
         .ranking-content {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
             gap: 30px;
         }
 
-        .ranking-list {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .ranking-list h3 {
-            text-align: center;
-            margin-bottom: 10px;
-            font-size: 16px;
-            border-bottom: 2px solid #ddd;
-            padding-bottom: 8px;
-        }
+        .ranking-list { display: flex; flex-direction: column; gap: 8px; }
 
         .ranking-item {
             padding: 10px;
@@ -364,92 +406,125 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 13px;
+            font-size: 14px;
         }
-
         .ranking-item.red { border-left-color: #ef4444; }
         .ranking-item.blue { border-left-color: #3b82f6; }
         .ranking-item.green { border-left-color: #22c55e; }
         .ranking-item.yellow { border-left-color: #eab308; }
 
-        .ranking-number {
+        .ranking-number { font-weight: bold; font-size: 16px; margin-right: 10px; min-width: 25px; }
+        .ranking-name { flex: 1; }
+        .ranking-points { font-weight: bold; color: #666; }
+
+        .winners-display {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #fff3cd;
+            border-radius: 8px;
+            text-align: center;
+            border-left: 5px solid #ffc107;
+            font-size: 24px;
             font-weight: bold;
-            font-size: 16px;
-            margin-right: 10px;
-            min-width: 25px;
+            color: #333;
         }
 
-        .ranking-name {
-            flex: 1;
-        }
+        .button-group { display: flex; gap: 10px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
 
-        .ranking-points {
-            font-weight: bold;
-            color: #666;
-        }
+        .hidden { display: none !important; }
 
-        /* BUTTONS */
-        .button-group {
-            display: flex;
-            gap: 10px;
-            justify-content: center;
-            margin-top: 20px;
-        }
-
-        button {
-            background: #3b82f6;
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #111827;
             color: white;
-            padding: 10px 20px;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 14px;
+            padding: 10px 16px;
+            border-radius: 6px;
+            font-size: 13px;
+            opacity: 0;
+            transition: opacity .2s;
+            pointer-events: none;
+            z-index: 5000;
         }
-
-        button:hover {
-            background: #2563eb;
-        }
-
-        button.reset {
-            background: #ef4444;
-        }
-
-        button.reset:hover {
-            background: #dc2626;
-        }
+        .toast.show { opacity: .95; }
     </style>
 </head>
 <body>
-    <h1> Turnaj KUNDO - Správce</h1>
-
-    <!-- DVĚ DISCIPLÍNY VEDLE SEBE -->
-    <div class="main-content">
-        <div class="discipline-container">
-            <div class="discipline-title">🗡️ Meč</div>
-            <div class="groups-wrapper" id="discipline1Groups"></div>
+    <div class="container">
+        <div class="topbar">
+            <h1>⚔️ Turnaj KUNDO</h1>
+            <div class="spacer"></div>
+            <a class="btn secondary" href="#/">🏠 Přehled turnajů</a>
         </div>
 
-        <div class="discipline-container">
-            <div class="discipline-title">🗡️+🛡️ Meč + Štít</div>
-            <div class="groups-wrapper" id="discipline2Groups"></div>
+        <!-- VIEW: HOME / LIST -->
+        <div id="view-home" class="view hidden">
+            <div class="home-card">
+                <div class="home-head">
+                    <h2>Turnaje</h2>
+                    <a class="btn" href="#/new">➕ Nový turnaj</a>
+                </div>
+                <div id="tournamentList" class="tournament-list"></div>
+            </div>
         </div>
-    </div>
 
-    <!-- PAVOUK -->
-    <div class="bracket-container">
-        <div class="bracket-title">PAVOUK</div>
-        <div class="bracket-content" id="bracketContent"></div>
-    </div>
+        <!-- VIEW: NEW TOURNAMENT -->
+        <div id="view-new" class="view hidden">
+            <div class="form-card">
+                <h2>Nový turnaj</h2>
+                <form id="newForm">
+                    <div class="field">
+                        <label for="tName">Název turnaje</label>
+                        <input type="text" id="tName" placeholder="Např. Jarní turnaj 2026" maxlength="120" autocomplete="off" required>
+                    </div>
+                    <div class="field">
+                        <label>Disciplína</label>
+                        <div class="discipline-choice">
+                            <label><input type="radio" name="discipline" value="mec" checked> 🗡️ Meč</label>
+                            <label><input type="radio" name="discipline" value="puklir"> 🛡️ Puklíř</label>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="tPlayers">Hráči (jeden na řádek)</label>
+                        <textarea id="tPlayers" spellcheck="false"></textarea>
+                        <div class="hint">Předvyplněno podle disciplíny. Rozdělí se do 4 skupin po 4 (podle pořadí). Můžeš upravit.</div>
+                    </div>
+                    <div class="form-actions">
+                        <a class="btn secondary" href="#/">Zrušit</a>
+                        <button type="submit">Vytvořit turnaj</button>
+                    </div>
+                </form>
+            </div>
+        </div>
 
-    <!-- FINÁLNÍ ŽEBŘÍČEK -->
-    <div class="ranking-container">
-        <div class="ranking-title">🏆 Finální žebříček</div>
-        <div class="ranking-content" id="rankingContent"></div>
-    </div>
+        <!-- VIEW: TOURNAMENT -->
+        <div id="view-tournament" class="view hidden">
+            <div class="discipline-container">
+                <div class="discipline-title" id="disciplineTitle"></div>
+                <div class="groups-wrapper" id="disciplineGroups"></div>
+            </div>
 
-    <div class="button-group">
-        <button onclick="exportToExcel()">📊 Exportovat do Excelu</button>
-        <button class="reset" onclick="resetAll()">Resetovat vše</button>
+            <div class="bracket-container">
+                <div class="bracket-title">PAVOUK</div>
+                <div id="bracketContent"></div>
+            </div>
+
+            <div class="winners-display" id="winnersDisplay"></div>
+
+            <div class="ranking-container">
+                <div class="ranking-title">🏆 Finální žebříček</div>
+                <div class="ranking-content" id="rankingContent"></div>
+            </div>
+
+            <div class="button-group">
+                <button onclick="exportToExcel()">📊 Exportovat do Excelu</button>
+                <button class="secondary" onclick="copyShareLink()">🔗 Kopírovat odkaz</button>
+                <button class="reset" onclick="deleteTournament()">🗑️ Smazat turnaj</button>
+            </div>
+        </div>
+
+        <div id="toast" class="toast"></div>
     </div>
 
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>

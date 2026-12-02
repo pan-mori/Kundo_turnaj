@@ -1,0 +1,10 @@
+node_modules/
+.data/
+.data-test/
+.vercel/
+.env*.local
+test-results/
+playwright-report/
+*.log
+.vercel
+.env*
