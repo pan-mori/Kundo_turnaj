@@ -56,3 +56,22 @@ production není chráněná.
 
 Přepojení/jiný store: `vercel storage connect <name>` nebo nový
 `vercel storage create <name> --type blob --access public`.
+
+## Mazání turnaje (heslo)
+
+Mazání turnaje je chráněné heslem uloženým v env proměnné `KUNDO_DELETE_PASSWORD`
+(heslo není v kódu). Klient se na heslo zeptá a pošle ho v hlavičce
+`x-delete-password`; server ho porovná.
+
+- Když heslo **není** nastavené: na Vercelu je mazání **odmítnuto** (produkce
+  nejde nikdy smazat bez konfigurace), lokálně je povolené (kvůli vývoji/testům).
+
+Nastavení hesla (hodnota se zadává skrytě):
+
+```bash
+vercel env add KUNDO_DELETE_PASSWORD production
+# volitelně i pro preview / development:
+vercel env add KUNDO_DELETE_PASSWORD preview
+vercel env add KUNDO_DELETE_PASSWORD development
+vercel deploy --prod      # změna env se projeví až novým nasazením
+```
