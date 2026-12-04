@@ -37,6 +37,8 @@ export default async function handler(req, res) {
         return json(res, 200, await listTournaments());
       }
       if (req.method === 'POST') {
+        const auth = writeAuth(req);
+        if (!auth.ok) return json(res, auth.status, { error: auth.error });
         const t = sanitize(await readBody(req));
         if (!t) return json(res, 400, { error: 'Invalid tournament payload' });
         await putTournament(t);
@@ -52,6 +54,8 @@ export default async function handler(req, res) {
       return json(res, 200, t);
     }
     if (req.method === 'PUT') {
+      const auth = writeAuth(req);
+      if (!auth.ok) return json(res, auth.status, { error: auth.error });
       const t = sanitize(await readBody(req));
       if (!t) return json(res, 400, { error: 'Invalid tournament payload' });
       t.id = id; // URL is the source of truth for the id
@@ -59,7 +63,7 @@ export default async function handler(req, res) {
       return json(res, 200, t);
     }
     if (req.method === 'DELETE') {
-      const auth = deleteAuth(req);
+      const auth = writeAuth(req);
       if (!auth.ok) return json(res, auth.status, { error: auth.error });
       const existed = await deleteTournament(id);
       if (!existed) return json(res, 404, { error: 'Tournament not found' });
@@ -74,17 +78,19 @@ export default async function handler(req, res) {
 
 // ---- Helpers ---------------------------------------------------------------
 
-// Deleting requires the KUNDO_DELETE_PASSWORD password (sent as x-delete-password).
-// If the password is NOT configured: refuse on Vercel (so production is never
-// openly deletable), but allow locally for dev/tests.
-function deleteAuth(req) {
+// Any write (create / edit / delete) requires the KUNDO_DELETE_PASSWORD
+// password, sent as the x-kundo-password header. Reads (GET) stay open, so
+// visitors see everything read-only. If the password is NOT configured:
+// refuse on Vercel (so production is never openly writable), but allow locally
+// for dev/tests.
+function writeAuth(req) {
   const expected = process.env.KUNDO_DELETE_PASSWORD;
   if (expected) {
-    const got = req.headers['x-delete-password'] || '';
+    const got = req.headers['x-kundo-password'] || '';
     return got === expected ? { ok: true } : { ok: false, status: 403, error: 'Špatné heslo' };
   }
   if (process.env.VERCEL) {
-    return { ok: false, status: 503, error: 'Mazání není nakonfigurováno (chybí KUNDO_DELETE_PASSWORD).' };
+    return { ok: false, status: 503, error: 'Úpravy nejsou nakonfigurované (chybí KUNDO_DELETE_PASSWORD).' };
   }
   return { ok: true };
 }

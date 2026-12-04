@@ -58,14 +58,21 @@ production není chráněná.
 Přepojení/jiný store: `vercel storage connect <name>` nebo nový
 `vercel storage create <name> --type blob --access public`.
 
-## Mazání turnaje (heslo)
+## Režim úprav (heslo) + jen pro čtení
 
-Mazání turnaje je chráněné heslem uloženým v env proměnné `KUNDO_DELETE_PASSWORD`
-(heslo není v kódu). Klient se na heslo zeptá a pošle ho v hlavičce
-`x-delete-password`; server ho porovná.
+Čtení je veřejné – kdokoli vidí turnaj. **Zápisy** (založení, úpravy skóre,
+výběr jmen v pavouku, mazání) jsou chráněné jedním heslem v env proměnné
+`KUNDO_DELETE_PASSWORD` (heslo není v kódu).
 
-- Když heslo **není** nastavené: na Vercelu je mazání **odmítnuto** (produkce
-  nejde nikdy smazat bez konfigurace), lokálně je povolené (kvůli vývoji/testům).
+- Nahoře v liště je tlačítko **🔒 Odemknout úpravy**. Po zadání hesla se heslo
+  zapamatuje v `localStorage` (přežije F5) a všechny zápisy se posílají serveru
+  v hlavičce `x-kundo-password`.
+- Kdo heslo nezná, vidí turnaj **jen pro čtení** (skóre jako text, žádné
+  ovládání). Tyto stránky se navíc **každých 10 s samy obnoví**, takže diváci
+  vidí změny živě. Při odemčených úpravách se auto-refresh pozastaví, aby se
+  editorovi nepřepsalo rozepsané.
+- Když heslo **není** nastavené: na Vercelu jsou zápisy **odmítnuté** (produkci
+  nelze bez konfigurace měnit), lokálně jsou povolené (kvůli vývoji/testům).
 
 Nastavení hesla (hodnota se zadává skrytě):
 

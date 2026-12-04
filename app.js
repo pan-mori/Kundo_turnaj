@@ -30,8 +30,50 @@ const DEFAULT_ROSTERS = {
 };
 
 // ---------------------------------------------------------------------------
-// API klient
+// Heslo / režim úprav
+//
+// Jedno heslo (KUNDO_DELETE_PASSWORD na serveru) odemyká zakládání, úpravy i
+// mazání. Čtení je veřejné – kdo heslo nezná, vidí turnaj jen pro čtení.
+// Heslo se po odemčení pamatuje v localStorage (přežije F5 i auto-refresh).
 // ---------------------------------------------------------------------------
+const PW_KEY = 'kundoPw';
+
+function getPw() {
+    try { return localStorage.getItem(PW_KEY) || ''; } catch { return ''; }
+}
+function setPw(v) {
+    try { localStorage.setItem(PW_KEY, v); } catch {}
+}
+function clearPw() {
+    try { localStorage.removeItem(PW_KEY); } catch {}
+}
+function unlocked() { return !!getPw(); }
+
+// Zareaguje na odmítnuté heslo (403): zamkne a oznámí.
+function handleAuthError(e) {
+    if (e && e.code === 403) {
+        clearPw();
+        updateLockButton();
+        toast('Špatné heslo – režim jen pro čtení');
+        if (current) render();
+        return true;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// API klient (zápisy posílají heslo v hlavičce x-kundo-password)
+// ---------------------------------------------------------------------------
+function writeHeaders(extra) {
+    return Object.assign({ 'x-kundo-password': getPw() }, extra || {});
+}
+
+async function writeError(res, fallback) {
+    let msg = fallback;
+    try { msg = (await res.json()).error || msg; } catch {}
+    const e = new Error(msg); e.code = res.status; throw e;
+}
+
 const api = {
     async list() {
         const res = await fetch('/api/tournaments');
@@ -47,30 +89,27 @@ const api = {
     async create(t) {
         const res = await fetch('/api/tournaments', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: writeHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(t),
         });
-        if (!res.ok) throw new Error('create failed');
+        if (!res.ok) return writeError(res, 'Nepodařilo se vytvořit turnaj');
         return res.json();
     },
     async save(id, t) {
         const res = await fetch('/api/tournaments/' + encodeURIComponent(id), {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: writeHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(t),
         });
-        if (!res.ok) throw new Error('save failed');
+        if (!res.ok) return writeError(res, 'Nepodařilo se uložit');
         return res.json();
     },
-    async remove(id, password) {
-        const headers = {};
-        if (password != null) headers['x-delete-password'] = password;
-        const res = await fetch('/api/tournaments/' + encodeURIComponent(id), { method: 'DELETE', headers });
-        if (!res.ok) {
-            let msg = 'Nepodařilo se smazat';
-            try { msg = (await res.json()).error || msg; } catch {}
-            const e = new Error(msg); e.code = res.status; throw e;
-        }
+    async remove(id) {
+        const res = await fetch('/api/tournaments/' + encodeURIComponent(id), {
+            method: 'DELETE',
+            headers: writeHeaders(),
+        });
+        if (!res.ok) return writeError(res, 'Nepodařilo se smazat');
         return res.json();
     },
 };
@@ -80,6 +119,61 @@ const api = {
 // ---------------------------------------------------------------------------
 let current = null;       // aktuálně otevřený turnaj
 let saveTimer = null;     // debounce pro ukládání
+let pollTimer = null;     // auto-refresh (read-only diváci)
+
+// ---------------------------------------------------------------------------
+// Zámek úprav (tlačítko v horní liště)
+// ---------------------------------------------------------------------------
+function updateLockButton() {
+    const btn = document.getElementById('lockToggle');
+    if (!btn) return;
+    if (unlocked()) {
+        btn.textContent = '🔓 Úpravy odemčené – zamknout';
+        btn.classList.add('unlocked');
+    } else {
+        btn.textContent = '🔒 Jen pro čtení – odemknout úpravy';
+        btn.classList.remove('unlocked');
+    }
+}
+
+function toggleLock() {
+    if (unlocked()) {
+        clearPw();
+        toast('Zamčeno (jen pro čtení)');
+    } else {
+        const pw = prompt('Zadej heslo pro úpravy:');
+        if (!pw) return;
+        setPw(pw);
+        toast('Úpravy odemčené');
+    }
+    updateLockButton();
+    // Překreslit + přepnout auto-refresh podle stavu.
+    if (current) {
+        render();
+        if (unlocked()) stopPolling(); else startPolling();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Auto-refresh: diváci (jen pro čtení) vidí změny každých 10 s.
+// Při odemčených úpravách se nerefreshuje, aby se editorovi nepřepsalo zadané.
+// ---------------------------------------------------------------------------
+function startPolling() {
+    stopPolling();
+    pollTimer = setInterval(async () => {
+        if (!current || !current.id) return;
+        if (unlocked()) return;           // editor: nepřepisovat
+        if (document.hidden) return;      // skrytá záložka: nech být
+        if (!location.hash.includes('/t/')) return;
+        try {
+            const fresh = await api.get(current.id);
+            if (fresh) { current = fresh; render(); }
+        } catch { /* ignoruj dočasné chyby sítě */ }
+    }, 10000);
+}
+function stopPolling() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
 
 // ---------------------------------------------------------------------------
 // Tvorba turnaje (skupiny + pavouk)
@@ -186,6 +280,7 @@ function scheduleSave() {
             await api.save(current.id, current);
             toast('Uloženo');
         } catch (e) {
+            if (handleAuthError(e)) return;
             toast('Chyba ukládání!');
             console.error(e);
         }
@@ -218,6 +313,7 @@ async function route() {
 // ---------------------------------------------------------------------------
 async function renderHome() {
     current = null;
+    stopPolling();
     showView('view-home');
     const listEl = document.getElementById('tournamentList');
     listEl.innerHTML = '<div class="empty-state">Načítám…</div>';
@@ -293,6 +389,7 @@ const GROUP_COUNT = 4;
 
 function renderNew() {
     current = null;
+    stopPolling();
     showView('view-new');
     const form = document.getElementById('newForm');
     const nameInput = document.getElementById('tName');
@@ -347,13 +444,22 @@ function renderNew() {
         const total = groupRosters.reduce((n, g) => n + g.length, 0);
         if (total === 0) { toast('Přidej aspoň jednoho hráče'); return; }
 
+        // Zakládání turnaje vyžaduje heslo. Když ještě není, zeptej se.
+        if (!unlocked()) {
+            const pw = prompt('Zadej heslo pro vytvoření turnaje:');
+            if (!pw) return;
+            setPw(pw);
+            updateLockButton();
+        }
+
         const t = buildTournament(name, discipline, groupRosters);
         try {
             const created = await api.create(t);
             toast('Turnaj vytvořen');
             location.hash = tournamentHash(created);
         } catch (err) {
-            toast('Nepodařilo se vytvořit turnaj');
+            if (handleAuthError(err)) return;
+            toast(err.message || 'Nepodařilo se vytvořit turnaj');
             console.error(err);
         }
     };
@@ -384,6 +490,7 @@ async function renderTournament(id) {
 
     current = t;
     render();
+    if (unlocked()) stopPolling(); else startPolling();
 }
 
 function render() {
@@ -391,6 +498,8 @@ function render() {
     const disc = DISCIPLINES[current.discipline] || DISCIPLINES.mec;
     document.getElementById('disciplineTitle').textContent = `${disc.icon} ${current.name} — ${disc.label}`;
     document.title = `${current.name} — Turnaj KUNDO`;
+    const banner = document.getElementById('readOnlyBanner');
+    if (banner) banner.classList.toggle('hidden', unlocked());
     renderGroups();
     renderBracket();
     updateRanking();
@@ -443,7 +552,11 @@ function renderGroups() {
 
             td = row.insertCell();
             td.className = 'score-cell';
-            td.appendChild(buildScoreControls(groupIdx, matchIdx, match, row));
+            if (unlocked()) {
+                td.appendChild(buildScoreControls(groupIdx, matchIdx, match, row));
+            } else {
+                td.textContent = `${match.score1} : ${match.score2}`;
+            }
 
             td = row.insertCell();
             td.className = `player-name ${match.player2Color}`;
@@ -452,12 +565,20 @@ function renderGroups() {
             td = row.insertCell();
             td.className = `result-cell ${match.player1Color}`;
             td.textContent = match.points1;
-            td.onclick = () => toggleWinner(groupIdx, matchIdx, match.player1Id);
+            if (unlocked()) {
+                td.onclick = () => toggleWinner(groupIdx, matchIdx, match.player1Id);
+            } else {
+                td.style.cursor = 'default';
+            }
 
             td = row.insertCell();
             td.className = `result-cell ${match.player2Color}`;
             td.textContent = match.points2;
-            td.onclick = () => toggleWinner(groupIdx, matchIdx, match.player2Id);
+            if (unlocked()) {
+                td.onclick = () => toggleWinner(groupIdx, matchIdx, match.player2Id);
+            } else {
+                td.style.cursor = 'default';
+            }
         });
 
         contentEl.appendChild(tableEl);
@@ -607,9 +728,10 @@ function createMatchElement(match, matchIdx, roundIdx) {
 }
 
 function buildBracketPlayer(player, match, playerId, position, matchIdx, roundIdx) {
+    const canEdit = unlocked();
     const el = document.createElement('div');
     el.className = `match-player ${player ? playerColor(player.id) : 'gray'} ${match.winner === playerId && playerId != null ? 'winner' : ''}`;
-    el.style.cursor = 'pointer';
+    el.style.cursor = canEdit ? 'pointer' : 'default';
     el.style.position = 'relative';
 
     if (player) {
@@ -621,7 +743,7 @@ function buildBracketPlayer(player, match, playerId, position, matchIdx, roundId
         nameEl.style.flex = '1';
         el.appendChild(nameEl);
 
-        if (roundIdx === 3) {
+        if (roundIdx === 3 && canEdit) {
             const cup = document.createElement('span');
             cup.textContent = '🏆';
             cup.style.cursor = 'pointer';
@@ -635,7 +757,9 @@ function buildBracketPlayer(player, match, playerId, position, matchIdx, roundId
         el.style.color = '#999';
     }
 
-    el.onclick = (e) => { e.stopPropagation(); openPlayerSelector(roundIdx, matchIdx, position, el); };
+    if (canEdit) {
+        el.onclick = (e) => { e.stopPropagation(); openPlayerSelector(roundIdx, matchIdx, position, el); };
+    }
     return el;
 }
 
@@ -848,15 +972,16 @@ function calculateRanking(tournament) {
 // ---------------------------------------------------------------------------
 async function deleteTournament() {
     if (!current) return;
-    const pwd = prompt(`Smazat turnaj „${current.name}“ je nevratné.\nZadej heslo pro smazání:`);
-    if (pwd === null) return; // zrušeno
+    if (!unlocked()) { toast('Nejdřív odemkni úpravy heslem'); return; }
+    if (!confirm(`Smazat turnaj „${current.name}“? Tato akce je nevratná.`)) return;
     try {
-        await api.remove(current.id, pwd);
+        await api.remove(current.id);
         toast('Turnaj smazán');
         location.hash = '#/';
     } catch (e) {
+        if (handleAuthError(e)) return;
         toast(e.message || 'Nepodařilo se smazat');
-        if (e.code !== 403) console.error(e);
+        console.error(e);
     }
 }
 
@@ -933,5 +1058,9 @@ function toast(msg) {
 // ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
+const lockBtn = document.getElementById('lockToggle');
+if (lockBtn) lockBtn.onclick = toggleLock;
+updateLockButton();
+
 window.addEventListener('hashchange', route);
 route();

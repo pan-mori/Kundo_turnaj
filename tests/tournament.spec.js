@@ -9,13 +9,21 @@ import { test, expect } from '@playwright/test';
 
 const click = (loc) => loc.click({ force: true });
 
+// Writes (create / edit / delete) require unlocking with the password.
+// The test server sets KUNDO_DELETE_PASSWORD=tajne (see playwright.config.js).
+async function unlock(page) {
+  page.once('dialog', d => d.accept('tajne'));
+  await click(page.locator('#lockToggle'));
+  await expect(page.locator('#lockToggle')).toContainText('odemčené');
+}
+
 // End-to-end flow:
 //  - home starts (list renders)
-//  - create a new tournament (prefilled roster, discipline choice)
+//  - unlock editing with the password, then create a new tournament
 //  - groups render (4 groups of 4 => 6 matches each)
 //  - entering a score awards points and updates the ranking
 //  - the result PERSISTS across a reload (F5) -> proves DB persistence
-//  - a second browser context sees the same tournament -> proves it's shared
+//  - a second browser context (LOCKED) sees it read-only -> shared + gated
 //  - picking a bracket winner + cup works
 //  - delete removes it
 
@@ -23,7 +31,8 @@ test('create, score, persist across reload, and it is shared', async ({ page }) 
   await page.goto('/#/');
   await expect(page.locator('#view-home')).toBeVisible();
 
-  // Create a new tournament.
+  // Unlock editing, then create a new tournament.
+  await unlock(page);
   await click(page.locator('#view-home a[href="#/new"]'));
   await expect(page.locator('#view-new')).toBeVisible();
 
@@ -78,11 +87,14 @@ test('create, score, persist across reload, and it is shared', async ({ page }) 
   await expect(page.locator('#disciplineTitle')).toContainText(name);
   await expect(body1()).toHaveText('3');
 
-  // --- Shared: a brand-new context (different "browser") sees it too ---
+  // --- Shared + gated: a brand-new context (LOCKED) sees it read-only ---
   const ctx2 = await page.context().browser().newContext();
   const page2 = await ctx2.newPage();
   await page2.goto('/#/t/' + id);
   await expect(page2.locator('#disciplineTitle')).toContainText(name);
+  // Read-only: the score is shown as plain text, no editable inputs.
+  await expect(page2.locator('#readOnlyBanner')).toBeVisible();
+  await expect(page2.locator('#disciplineGroups .score-cell input')).toHaveCount(0);
   await expect(page2.locator('#disciplineGroups .group').first().locator('tbody tr').first().locator('.result-cell').first()).toHaveText('3');
   await ctx2.close();
 
@@ -100,14 +112,8 @@ test('create, score, persist across reload, and it is shared', async ({ page }) 
 
   await page.waitForTimeout(700);
 
-  // --- Delete requires the password: wrong password must NOT delete ---
-  page.once('dialog', d => d.accept('spatne-heslo'));
-  await click(page.getByRole('button', { name: /Smazat turnaj/ }));
-  await expect(page.locator('#view-tournament')).toBeVisible();
-  await expect(page.locator('#disciplineTitle')).toContainText(name);
-
-  // --- Correct password deletes ---
-  page.once('dialog', d => d.accept('tajne'));
+  // --- Delete (unlocked): confirm dialog removes it ---
+  page.once('dialog', d => d.accept());
   await click(page.getByRole('button', { name: /Smazat turnaj/ }));
   await expect(page.locator('#view-home')).toBeVisible();
   await expect(page.locator('#tournamentList')).not.toContainText(name);
@@ -117,13 +123,14 @@ test('groups can have 3 or 4 players (variable group sizes)', async ({ page }) =
   await page.goto('/#/');
   await expect(page.locator('#view-home')).toBeVisible();
 
+  await unlock(page);
   await click(page.locator('#view-home a[href="#/new"]'));
   await expect(page.locator('#view-new')).toBeVisible();
 
   const name = 'E2E Variabilní ' + Date.now();
   await page.locator('#tName').fill(name, { force: true });
 
-  // Group 1: 4 players, group 2: 3 players, groups 3 & 4: 3 players each.
+  // Group 1: 4 players, groups 2–4: 3 players each.
   await page.locator('#tGroups textarea[data-group="0"]').fill('A1\nA2\nA3\nA4', { force: true });
   await page.locator('#tGroups textarea[data-group="1"]').fill('B1\nB2\nB3', { force: true });
   await page.locator('#tGroups textarea[data-group="2"]').fill('C1\nC2\nC3', { force: true });
@@ -135,7 +142,7 @@ test('groups can have 3 or 4 players (variable group sizes)', async ({ page }) =
   // Still 4 groups.
   await expect(page.locator('#disciplineGroups .group')).toHaveCount(4);
 
-  // Group 1 (4 players) -> 6 matches; group 2 (3 players) -> 3 matches.
+  // Group 1 (4 players) -> 6 matches; groups 2–4 (3 players) -> 3 matches each.
   const groups = page.locator('#disciplineGroups .group');
   await expect(groups.nth(0).locator('tbody tr')).toHaveCount(6);
   await expect(groups.nth(1).locator('tbody tr')).toHaveCount(3);
@@ -151,9 +158,48 @@ test('groups can have 3 or 4 players (variable group sizes)', async ({ page }) =
   await expect(groups.nth(1).locator('tbody tr').first().locator('.result-cell').first()).toHaveText('3');
   await expect(page.locator('#rankingContent')).toContainText('3 bodů');
 
-  // Clean up: delete it (test password from playwright.config.js).
+  // Clean up.
   await page.waitForTimeout(700);
-  page.once('dialog', d => d.accept('tajne'));
+  page.once('dialog', d => d.accept());
+  await click(page.getByRole('button', { name: /Smazat turnaj/ }));
+  await expect(page.locator('#view-home')).toBeVisible();
+});
+
+test('locked viewers are read-only and auto-refresh within 10s', async ({ page }) => {
+  // Editor creates a tournament (default roster).
+  await page.goto('/#/');
+  await unlock(page);
+  await click(page.locator('#view-home a[href="#/new"]'));
+  await expect(page.locator('#view-new')).toBeVisible();
+  const name = 'E2E Live ' + Date.now();
+  await page.locator('#tName').fill(name, { force: true });
+  await click(page.locator('#newForm button[type="submit"]'));
+  await expect(page.locator('#view-tournament')).toBeVisible();
+  const id = page.url().split('#/t/')[1].split('-')[0];
+
+  // A separate, LOCKED context is a plain viewer.
+  const ctx2 = await page.context().browser().newContext();
+  const viewer = await ctx2.newPage();
+  await viewer.goto('/#/t/' + id);
+  await expect(viewer.locator('#readOnlyBanner')).toBeVisible();
+  await expect(viewer.locator('#disciplineGroups .score-cell input')).toHaveCount(0);
+  const viewerResult = viewer.locator('#disciplineGroups .group').first().locator('tbody tr').first().locator('.result-cell').first();
+  await expect(viewerResult).toHaveText('0');
+
+  // Editor enters a score (5:2 -> 3 points) and it saves.
+  const inputs = page.locator('#disciplineGroups .group').first().locator('tbody tr').first().locator('.score-cell input');
+  await inputs.nth(0).fill('5', { force: true });
+  await inputs.nth(0).dispatchEvent('change');
+  await inputs.nth(1).fill('2', { force: true });
+  await inputs.nth(1).dispatchEvent('change');
+  await page.waitForTimeout(700);
+
+  // The viewer picks it up automatically (10s poll), WITHOUT a reload.
+  await expect(viewerResult).toHaveText('3', { timeout: 15000 });
+  await ctx2.close();
+
+  // Clean up.
+  page.once('dialog', d => d.accept());
   await click(page.getByRole('button', { name: /Smazat turnaj/ }));
   await expect(page.locator('#view-home')).toBeVisible();
 });

@@ -72,6 +72,23 @@
         }
         button.ghost:hover { background: #e5edff; }
 
+        /* zámek úprav v horní liště */
+        .btn.lock { background: #b45309; }
+        .btn.lock:hover { background: #92400e; }
+        .btn.lock.unlocked { background: #16a34a; }
+        .btn.lock.unlocked:hover { background: #15803d; }
+
+        .readonly-banner {
+            background: #fff7ed;
+            border: 1px solid #fed7aa;
+            border-left: 5px solid #f59e0b;
+            color: #7c2d12;
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
         /* ---- HOME (tournament list) ---- */
         .home-card {
             background: white;
@@ -487,6 +504,7 @@
         <div class="topbar">
             <h1>⚔️ Turnaj KUNDO</h1>
             <div class="spacer"></div>
+            <button type="button" id="lockToggle" class="btn lock"></button>
             <a class="btn secondary" href="#/">🏠 Přehled turnajů</a>
         </div>
 
@@ -532,6 +550,11 @@
 
         <!-- VIEW: TOURNAMENT -->
         <div id="view-tournament" class="view hidden">
+            <div id="readOnlyBanner" class="readonly-banner hidden">
+                👁️ Režim jen pro čtení – změny se každých 10 s samy načtou.
+                Pro úpravy klikni nahoře na <strong>„🔒 Odemknout úpravy“</strong> a zadej heslo.
+            </div>
+
             <div class="discipline-container">
                 <div class="discipline-title" id="disciplineTitle"></div>
                 <div class="groups-wrapper" id="disciplineGroups"></div>
