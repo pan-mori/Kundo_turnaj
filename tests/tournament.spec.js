@@ -30,10 +30,12 @@ test('create, score, persist across reload, and it is shared', async ({ page }) 
   const name = 'E2E Turnaj ' + Date.now();
   await page.locator('#tName').fill(name, { force: true });
 
-  // Pick Puklíř and confirm the roster prefilled & changed with discipline.
+  // Pick Puklíř and confirm the 4 group blocks prefilled & changed with discipline.
   // (textarea .value, not textContent -> use toHaveValue.)
   await page.locator('input[name="discipline"][value="puklir"]').check({ force: true });
-  await expect(page.locator('#tPlayers')).toHaveValue(/Apollinaire/); // puklíř-only name
+  await expect(page.locator('#tGroups textarea')).toHaveCount(4);
+  // Apollinaire is the 16th puklíř name -> lands in group 4 (data-group="3").
+  await expect(page.locator('#tGroups textarea[data-group="3"]')).toHaveValue(/Apollinaire/);
 
   await click(page.locator('#newForm button[type="submit"]'));
 
@@ -109,6 +111,51 @@ test('create, score, persist across reload, and it is shared', async ({ page }) 
   await click(page.getByRole('button', { name: /Smazat turnaj/ }));
   await expect(page.locator('#view-home')).toBeVisible();
   await expect(page.locator('#tournamentList')).not.toContainText(name);
+});
+
+test('groups can have 3 or 4 players (variable group sizes)', async ({ page }) => {
+  await page.goto('/#/');
+  await expect(page.locator('#view-home')).toBeVisible();
+
+  await click(page.locator('#view-home a[href="#/new"]'));
+  await expect(page.locator('#view-new')).toBeVisible();
+
+  const name = 'E2E Variabilní ' + Date.now();
+  await page.locator('#tName').fill(name, { force: true });
+
+  // Group 1: 4 players, group 2: 3 players, groups 3 & 4: 3 players each.
+  await page.locator('#tGroups textarea[data-group="0"]').fill('A1\nA2\nA3\nA4', { force: true });
+  await page.locator('#tGroups textarea[data-group="1"]').fill('B1\nB2\nB3', { force: true });
+  await page.locator('#tGroups textarea[data-group="2"]').fill('C1\nC2\nC3', { force: true });
+  await page.locator('#tGroups textarea[data-group="3"]').fill('D1\nD2\nD3', { force: true });
+
+  await click(page.locator('#newForm button[type="submit"]'));
+  await expect(page.locator('#view-tournament')).toBeVisible();
+
+  // Still 4 groups.
+  await expect(page.locator('#disciplineGroups .group')).toHaveCount(4);
+
+  // Group 1 (4 players) -> 6 matches; group 2 (3 players) -> 3 matches.
+  const groups = page.locator('#disciplineGroups .group');
+  await expect(groups.nth(0).locator('tbody tr')).toHaveCount(6);
+  await expect(groups.nth(1).locator('tbody tr')).toHaveCount(3);
+  await expect(groups.nth(2).locator('tbody tr')).toHaveCount(3);
+  await expect(groups.nth(3).locator('tbody tr')).toHaveCount(3);
+
+  // Score a match in the 3-player group and confirm points land.
+  const inputs = groups.nth(1).locator('tbody tr').first().locator('.score-cell input');
+  await inputs.nth(0).fill('5', { force: true });
+  await inputs.nth(0).dispatchEvent('change');
+  await inputs.nth(1).fill('3', { force: true });
+  await inputs.nth(1).dispatchEvent('change');
+  await expect(groups.nth(1).locator('tbody tr').first().locator('.result-cell').first()).toHaveText('3');
+  await expect(page.locator('#rankingContent')).toContainText('3 bodů');
+
+  // Clean up: delete it (test password from playwright.config.js).
+  await page.waitForTimeout(700);
+  page.once('dialog', d => d.accept('tajne'));
+  await click(page.getByRole('button', { name: /Smazat turnaj/ }));
+  await expect(page.locator('#view-home')).toBeVisible();
 });
 
 test('home list renders', async ({ page }) => {

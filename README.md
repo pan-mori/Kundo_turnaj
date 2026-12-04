@@ -8,7 +8,8 @@ do databáze, takže zůstanou po F5 i po restartu serveru a vidí je všichni.
 
 - **Frontend** – statické `index.html` + `app.js`. Tři pohledy (hash routing):
   - `#/` – přehled turnajů
-  - `#/new` – založení nového turnaje (název + meč/puklíř, předvyplnění hráčů)
+  - `#/new` – založení nového turnaje (název + meč/puklíř + 4 bloky skupin,
+    každá skupina 3 nebo 4 hráči, předvyplněné podle disciplíny)
   - `#/t/<id>` – jeden turnaj (skupiny, pavouk, žebříček) na celou obrazovku
 - **Backend** – jedna serverless funkce `api/index.js` (generické JSON úložiště):
   - `GET /api/tournaments` – seznam

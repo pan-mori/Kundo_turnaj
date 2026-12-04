@@ -84,78 +84,84 @@ let saveTimer = null;     // debounce pro ukládání
 // ---------------------------------------------------------------------------
 // Tvorba turnaje (skupiny + pavouk)
 // ---------------------------------------------------------------------------
-function buildTournament(name, discipline, playerNames) {
-    const players = playerNames
-        .map(n => n.trim())
-        .filter(Boolean)
-        .map((name, idx) => ({ id: idx + 1, name }));
+// groupRosters = pole 4 polí jmen (jedno pole = jedna skupina).
+// Každá skupina může mít 3 nebo 4 hráče (max 4 kvůli 4 barvám).
+function buildTournament(name, discipline, groupRosters) {
+    const players = [];
+    let nextId = 0;
+
+    const groups = groupRosters.map((names, groupIdx) => {
+        const groupPlayers = names
+            .map(n => n.trim())
+            .filter(Boolean)
+            .slice(0, COLORS.length) // max 4 hráči na skupinu
+            .map((nm) => {
+                nextId += 1;
+                const p = { id: nextId, name: nm };
+                players.push(p);
+                return p;
+            });
+        return createGroup(groupIdx + 1, groupPlayers);
+    });
 
     return {
         name: name.trim(),
         discipline: discipline === 'puklir' ? 'puklir' : 'mec',
         players,
-        groups: createGroups(players),
+        groups,
         bracket: createBracket(),
         winner: null,
     };
 }
 
-function createGroups(players) {
-    const groups = [];
-    for (let i = 0; i < 4; i++) {
-        const groupPlayers = [];
-        for (let j = 0; j < 4; j++) {
-            const idx = i * 4 + j;
-            if (idx < players.length) groupPlayers.push(players[idx]);
-        }
+// Vytvoří jednu skupinu (3–4 hráči): hráči s barvami + zápasy každý s každým
+// v pořadí, aby stejný hráč nehrál dva zápasy hned po sobě.
+function createGroup(id, groupPlayers) {
+    const group = {
+        id,
+        players: groupPlayers.map((p, idx) => ({ id: p.id, name: p.name, color: COLORS[idx] })),
+        matches: [],
+    };
 
-        const group = {
-            id: i + 1,
-            players: groupPlayers.map((p, idx) => ({ id: p.id, name: p.name, color: COLORS[idx] })),
-            matches: [],
-        };
-
-        // Zápasy: každý s každým (6 zápasů ve skupině po 4).
-        const matches = [];
-        for (let j = 0; j < groupPlayers.length; j++) {
-            for (let k = j + 1; k < groupPlayers.length; k++) {
-                matches.push({
-                    j, k,
-                    player1Id: groupPlayers[j].id,
-                    player1Name: groupPlayers[j].name,
-                    player1Color: COLORS[j],
-                    player2Id: groupPlayers[k].id,
-                    player2Name: groupPlayers[k].name,
-                    player2Color: COLORS[k],
-                    score1: 0, score2: 0,
-                    points1: 0, points2: 0,
-                    winner: null,
-                });
-            }
-        }
-
-        // Seřazení tak, aby stejný hráč nehrál dva zápasy hned po sobě.
-        const ordered = [];
-        const remaining = [...matches];
-        remaining.sort((a, b) => Math.abs(b.j - b.k) - Math.abs(a.j - a.k));
-        if (remaining.length) ordered.push(remaining.shift());
-
-        while (remaining.length > 0) {
-            let bestIdx = 0, bestScore = -2;
-            remaining.forEach((match, idx) => {
-                const last = ordered[ordered.length - 1];
-                const common = (match.j === last.j || match.j === last.k ? 1 : 0) +
-                               (match.k === last.j || match.k === last.k ? 1 : 0);
-                if (-common > bestScore) { bestScore = -common; bestIdx = idx; }
+    // Zápasy: každý s každým (4 hráči → 6 zápasů, 3 hráči → 3 zápasy).
+    const matches = [];
+    for (let j = 0; j < groupPlayers.length; j++) {
+        for (let k = j + 1; k < groupPlayers.length; k++) {
+            matches.push({
+                j, k,
+                player1Id: groupPlayers[j].id,
+                player1Name: groupPlayers[j].name,
+                player1Color: COLORS[j],
+                player2Id: groupPlayers[k].id,
+                player2Name: groupPlayers[k].name,
+                player2Color: COLORS[k],
+                score1: 0, score2: 0,
+                points1: 0, points2: 0,
+                winner: null,
             });
-            ordered.push(remaining[bestIdx]);
-            remaining.splice(bestIdx, 1);
         }
-
-        group.matches = ordered;
-        groups.push(group);
     }
-    return groups;
+
+    // Seřazení tak, aby stejný hráč nehrál dva zápasy hned po sobě.
+    const ordered = [];
+    const remaining = [...matches];
+    remaining.sort((a, b) => Math.abs(b.j - b.k) - Math.abs(a.j - a.k));
+    if (remaining.length) ordered.push(remaining.shift());
+
+    while (remaining.length > 0) {
+        let bestIdx = 0, bestScore = -2;
+        remaining.forEach((match, idx) => {
+            const last = ordered[ordered.length - 1];
+            const common = (match.j === last.j || match.j === last.k ? 1 : 0) +
+                           (match.k === last.j || match.k === last.k ? 1 : 0);
+            if (-common > bestScore) { bestScore = -common; bestIdx = idx; }
+        });
+        ordered.push(remaining[bestIdx]);
+        remaining.splice(bestIdx, 1);
+    }
+
+    group.matches = ordered;
+    return group;
 }
 
 function createBracket() {
@@ -283,19 +289,45 @@ function tournamentHash(t) {
 // ---------------------------------------------------------------------------
 // NEW - formulář nového turnaje
 // ---------------------------------------------------------------------------
+const GROUP_COUNT = 4;
+
 function renderNew() {
     current = null;
     showView('view-new');
     const form = document.getElementById('newForm');
     const nameInput = document.getElementById('tName');
-    const playersInput = document.getElementById('tPlayers');
+    const groupsWrap = document.getElementById('tGroups');
 
-    function fillRoster() {
-        const disc = form.elements['discipline'].value;
-        playersInput.value = (DEFAULT_ROSTERS[disc] || []).join('\n');
+    // Postav 4 bloky skupin (každý s textareou na jména, jedno na řádek).
+    groupsWrap.innerHTML = '';
+    const areas = [];
+    for (let i = 0; i < GROUP_COUNT; i++) {
+        const block = document.createElement('div');
+        block.className = 'group-input';
+
+        const h = document.createElement('h4');
+        h.textContent = 'Skupina ' + (i + 1);
+        block.appendChild(h);
+
+        const ta = document.createElement('textarea');
+        ta.spellcheck = false;
+        ta.setAttribute('data-group', String(i));
+        ta.placeholder = '3–4 hráči, jeden na řádek';
+        block.appendChild(ta);
+
+        groupsWrap.appendChild(block);
+        areas.push(ta);
     }
 
-    // Předvyplnění při změně disciplíny i hned při otevření.
+    // Předvyplní skupiny podle disciplíny (po 4 jménech do každé skupiny).
+    function fillRoster() {
+        const disc = form.elements['discipline'].value;
+        const roster = DEFAULT_ROSTERS[disc] || [];
+        areas.forEach((ta, i) => {
+            ta.value = roster.slice(i * 4, i * 4 + 4).join('\n');
+        });
+    }
+
     form.querySelectorAll('input[name="discipline"]').forEach(r => {
         r.onchange = fillRoster;
     });
@@ -308,9 +340,14 @@ function renderNew() {
         const name = nameInput.value.trim();
         if (!name) { nameInput.focus(); return; }
         const discipline = form.elements['discipline'].value;
-        const playerNames = playersInput.value.split('\n').map(s => s.trim()).filter(Boolean);
+        const groupRosters = areas.map(ta =>
+            ta.value.split('\n').map(s => s.trim()).filter(Boolean)
+        );
 
-        const t = buildTournament(name, discipline, playerNames);
+        const total = groupRosters.reduce((n, g) => n + g.length, 0);
+        if (total === 0) { toast('Přidej aspoň jednoho hráče'); return; }
+
+        const t = buildTournament(name, discipline, groupRosters);
         try {
             const created = await api.create(t);
             toast('Turnaj vytvořen');
